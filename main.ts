@@ -105,8 +105,9 @@ function predict(snapshot) {
   let late = 0, early = 0;
   for (const g of games) {
     const d = g.daily_visits;
-    for (let i = 7; i < 14 && i < d.length; i++) { late += d[i]; }
-    for (let i = 0; i < 7 && i < d.length; i++) { early += d[i]; }
+    const half = Math.max(1, Math.floor(d.length / 2));
+    for (let i = half; i < d.length; i++) { late += d[i]; }
+    for (let i = 0; i < half; i++) { early += d[i]; }
   }
   const plat = early > 0 ? late / early : 1;
   const rows = elig.map(function (g) { const f = features(g); return { id: g.id, f: f, p: gatePass(f) ? probOf(f, f.n <= 6 ? "young" : "mature") : 0 }; });
@@ -114,6 +115,7 @@ function predict(snapshot) {
   const s = drm + EMPTY_W * (plat - 1);
   if (s < EMPTY_T || rows.length === 0) return { ranked: [] };
   let k = Math.min(10, Math.max(1, Math.floor(count + 0.5)));
+  if (!Number.isFinite(k)) k = 1;
   rows.sort(function (a, b) { return b.p - a.p; });
   return { ranked: rows.slice(0, k).map(function (r) { return r.id; }) };
 }
@@ -122,19 +124,19 @@ async function main() {
   const fs = typeof require === "function" ? require("fs") : await import("fs");
   const path = typeof require === "function" ? require("path") : await import("path");
   let targets = [];
-  if (fs.existsSync("/input") && fs.statSync("/input").isDirectory()) {
-    for (const f of fs.readdirSync("/input")) { if (f.endsWith(".in")) targets.push({ src: "/input/" + f, id: f.slice(0, -3) }); }
-  } else if (fs.existsSync("/input")) {
-    const b = path.basename(String(process.argv[2] || "/input"), ".in");
-    targets.push({ src: String(process.argv[2] || "/input"), id: b });
+  if (fs.existsSync(process.env.MAKEFUN_INPUT_DIR || "/input") && fs.statSync(process.env.MAKEFUN_INPUT_DIR || "/input").isDirectory()) {
+    for (const f of fs.readdirSync(process.env.MAKEFUN_INPUT_DIR || "/input")) { if (f.endsWith(".in")) targets.push({ src: (process.env.MAKEFUN_INPUT_DIR || "/input") + "/" + f, id: f.slice(0, -3) }); }
+  } else if (fs.existsSync(process.env.MAKEFUN_INPUT_DIR || "/input")) {
+    const b = path.basename(String(process.argv[2] || process.env.MAKEFUN_INPUT_DIR || "/input"), ".in");
+    targets.push({ src: String(process.argv[2] || process.env.MAKEFUN_INPUT_DIR || "/input"), id: b });
   }
   for (const t of targets) {
     let snapshot;
     try { snapshot = JSON.parse(fs.readFileSync(t.src, "utf8")); }
     catch (e) { snapshot = { snapshot_date: "", games: [] }; }
     const out = predict(snapshot);
-    if (!fs.existsSync("/output")) fs.mkdirSync("/output", { recursive: true });
-    fs.writeFileSync("/output/" + t.id + ".out", JSON.stringify(out));
+    if (!fs.existsSync(process.env.MAKEFUN_OUTPUT_DIR || "/output")) fs.mkdirSync(process.env.MAKEFUN_OUTPUT_DIR || "/output", { recursive: true });
+    fs.writeFileSync((process.env.MAKEFUN_OUTPUT_DIR || "/output") + "/" + t.id + ".out", JSON.stringify(out));
   }
 }
 main();
